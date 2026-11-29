@@ -1,7 +1,25 @@
 from datetime import datetime
+from dataclasses import dataclass
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
+from src.core.errors import Unauthorized
+from src.repositories.models.models import AuthRefreshToken
+
+class InvalidRefreshToken(Unauthorized):
+  code = "INVALID_REFRESH_TOKEN"
+  message = "Invalid or expired refresh token"
+
+class ClaimStatus(StrEnum):
+  OK = "ok"
+  INVALID = "invalid"
+  REUSED = "reused"
+
+@dataclass(frozen=True)
+class Claim:
+  status: ClaimStatus
+  token: AuthRefreshToken | None = None
 
 class Session(BaseModel):
   model_config = ConfigDict(frozen=True, from_attributes=True)

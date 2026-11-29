@@ -1,6 +1,6 @@
 from typing import Any
 
-from src.core.errors import Conflict, ValidationFailed , Unauthorized
+from src.core.errors import BadRequest, Conflict, Unauthorized, ValidationFailed
 from src.core.security.password import PasswordService, WeakPasswordError
 from src.operations.models.models import User
 from src.repositories.models.models import AuthUser
@@ -14,6 +14,10 @@ class EmailAlreadyExistsError(Conflict):
 class InvalidCredentials(Unauthorized):
   code = "INVALID_CREDENTIALS"
   message = "Invalid email or password"
+
+class InvalidCurrentPassword(BadRequest):
+  code = "INVALID_CURRENT_PASSWORD"
+  message = "Current password is incorrect"
 
 # Backwards-compatible name used by the integration tests and older callers.
 EmailAlreadyRegistered = EmailAlreadyExistsError
@@ -68,3 +72,25 @@ class UserOperation:
   async def get_by_id(self, user_id: int, *, conn: Any = None) -> User | None:
     user = await self._repo.get_by_id(user_id=user_id, conn=conn)
     return _to_output(user) if user is not None else None
+  
+  async def change_password(self, user_id: int, current_password: str, new_password: str, *, conn: Any = None) -> User:
+    user = await self._repo.get_by_id(user_id=user_id, conn=conn)
+    if user is None or not user.is_active:
+      raise InvalidCredentials()
+    if not await self._passwords.verify_async(user.password_hash, current_password):
+      raise InvalidCurrentPassword()
+    if new_password == current_password:
+      raise ValidationFailed("New password must be different from the current one")
+    try:
+      new_hash = await self._passwords.hash_async(new_password)
+    except WeakPasswordError as exc:
+      raise ValidationFailed(str(exc)) from exc
+    
+    updated = await self._repo.update_password(
+      user_id=user_id,
+      password_hash=new_hash,
+      conn=conn,
+    )
+    if not updated:
+      raise RuntimeError("Password was changed concurrently, please try again")
+    return _to_output(user)
