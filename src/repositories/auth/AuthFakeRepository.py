@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 
@@ -35,3 +36,16 @@ class UserFakeRepository(UserRepository):
   
   async def get_by_id(self, *, user_id: int, conn: Any = None) -> AuthUser | None:
     return self._rows.get(user_id)
+  
+  async def update_password(self, *, user_id: int, expected_hash: str, new_hash: str, conn: Any = None) -> AuthUser | None:
+    user = self._rows.get(user_id)
+    if user is None or user.password_hash != expected_hash:
+      return None
+    updated = replace(
+      user,
+      password_hash=new_hash,
+      token_version=user.token_version + 1,
+      updated_at=datetime.now(timezone.utc),
+    )
+    self._rows[user_id] = updated
+    return updated

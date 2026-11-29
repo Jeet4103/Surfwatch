@@ -1,6 +1,15 @@
 from fastapi import APIRouter, Request, Response, status
 
-from src.api.auth.schemas import (RegisterRequest, UserResponse, LoginRequest, TokenResponse, SessionResponse, LogoutAllResponse)
+from src.api.auth.schemas import (
+                                  RegisterRequest, 
+                                  UserResponse, 
+                                  LoginRequest, 
+                                  TokenResponse, 
+                                  SessionResponse, 
+                                  LogoutAllResponse, 
+                                  RefreshRequest,
+                                  ChangePasswordRequest
+                                  )
 from src.core.responses import ApiResponse
 from src.dependencies.services import AuthActions
 from src.dependencies.auth import CurrentIdentity
@@ -78,3 +87,41 @@ async def list_sessions(
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_session(session_id: int, identity: CurrentIdentity, action: AuthActions) -> None:
   await action.revoke_session(user_id=identity.user.id, session_id=session_id)
+  
+@router.post("/refresh", response_model=ApiResponse[TokenResponse])
+async def refresh(
+  body: RefreshRequest, response: Response, action: AuthActions
+) -> ApiResponse[TokenResponse]:
+  result = await action.refresh(body.refresh_token)
+  response.headers["Cache-Control"] = "no-store"
+  return ApiResponse(
+    data=TokenResponse(
+      access_token=result.access_token,
+      refresh_token=result.refresh_token,
+      expires_in=result.expires_in,
+      user=UserResponse.model_validate(result.user),
+    )
+  )
+
+@router.post("/change-password", response_model=ApiResponse[TokenResponse])
+async def change_password(
+  body: ChangePasswordRequest,
+  identity: CurrentIdentity,
+  response: Response,
+  action: AuthActions,
+) -> ApiResponse[TokenResponse]:
+  result = await action.change_password(
+    user_id=identity.user.id,
+    session_id=identity.session_id,
+    current_password=body.current_password,
+    new_password=body.new_password,
+  )
+  response.headers["Cache-Control"] = "no-store"
+  return ApiResponse(
+    data=TokenResponse(
+      access_token=result.access_token,
+      refresh_token=result.refresh_token,
+      expires_in=result.expires_in,
+      user=UserResponse.model_validate(result.user),
+    )
+  )

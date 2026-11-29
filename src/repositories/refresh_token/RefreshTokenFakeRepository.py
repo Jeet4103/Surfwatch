@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Any
+from dataclasses import replace
 
 from src.repositories.refresh_token import RefreshTokenRepository
 from src.repositories.models.models import AuthRefreshToken
@@ -35,3 +36,21 @@ class FakeRefreshTokenRepository(RefreshTokenRepository):
     self._rows[token.id] = token
     self._next_id += 1
     return token
+  
+  async def get_by_hash_for_update(self, *, token_hash: str, conn: Any = None) -> AuthRefreshToken | None:
+    return next((t for t in self._rows.values() if t.token_hash == token_hash), None)
+
+  async def mark_used(self, *, token_id: int, replaced_by_id: int, now: datetime, conn: Any = None) -> bool:
+    t = self._rows.get(token_id)
+    if t is None or t.used_at is not None or t.revoked_at is not None:
+      return False
+    self._rows[token_id] = replace(t, used_at=now, replaced_by_id=replaced_by_id)
+    return True
+  
+  async def revoke_all_for_session(self, *, session_id: int, now: datetime, conn: Any = None) -> int:
+    count = 0
+    for tid, t in list(self._rows.items()):
+      if t.session_id == session_id and t.revoked_at is None and t.used_at is None:
+        self._rows[tid] = replace(t, revoked_at=now)
+        count += 1
+    return count
