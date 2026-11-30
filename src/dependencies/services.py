@@ -17,6 +17,10 @@ from src.repositories.auth.AuthRepository import PostgresUserRepository
 from src.repositories.refresh_token.RefreshTokenRepository import RefreshTokenRepository
 from src.repositories.session.SessionRepository import PostgresSessionRepository
 from src.repositories.transaction import PostgresTransaction
+from src.actions.auth.PasswordResetAction import PasswordResetAction
+from src.core.email import EmailSender, LoggingEmailSender
+from src.operations.password_reset.PasswordResetOperation import PasswordResetOperation
+from src.repositories.password_reset.PasswordResetRepository import PostgresPasswordResetRepository
 
 
 @lru_cache
@@ -76,3 +80,26 @@ def get_auth_action(
 
 
 AuthActions = Annotated[AuthAction, Depends(get_auth_action)]
+
+@lru_cache
+def get_email_sender() -> EmailSender:
+  s = get_settings()
+  return LoggingEmailSender(reset_url=s.password_reset_url, log_token=s.app_env == "development")
+
+
+def get_password_reset_operation( pool: Annotated[asyncpg.Pool, Depends(get_pool)] ) -> PasswordResetOperation:
+  ttl = timedelta(minutes=get_settings().password_reset_ttl_minutes)
+  return PasswordResetOperation(PostgresPasswordResetRepository(pool), token_ttl=ttl)
+
+
+def get_password_reset_action(
+  pool: Annotated[asyncpg.Pool, Depends(get_pool)],
+  users: Annotated[UserOperation, Depends(get_user_operation)],
+  sessions: Annotated[SessionOperation, Depends(get_session_operation)],
+  resets: Annotated[PasswordResetOperation, Depends(get_password_reset_operation)],
+  email: Annotated[EmailSender, Depends(get_email_sender)],
+) -> PasswordResetAction:
+  return PasswordResetAction(users, sessions, resets, email, PostgresTransaction(pool))
+
+
+PasswordResetActions = Annotated[PasswordResetAction, Depends(get_password_reset_action)]

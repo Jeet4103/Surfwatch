@@ -5,7 +5,7 @@ from typing import Any
 
 from src.operations.models.models import Session
 from src.repositories.models.models import AuthSession, RevokeReason
-from src.repositories.session import SessionRepository
+from src.repositories.session.SessionRepositoryBase import SessionRepository
 
 MAX_DEVICE_NAME = 150
 MAX_USER_AGENT = 512

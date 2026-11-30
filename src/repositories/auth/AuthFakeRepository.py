@@ -49,3 +49,11 @@ class UserFakeRepository(UserRepository):
     )
     self._rows[user_id] = updated
     return updated
+  
+  async def reset_password(self, *, user_id: int, new_hash: str, conn: Any = None) -> AuthUser | None:
+    u = self._rows.get(user_id)
+    if u is None or not u.is_active:
+      return None
+    updated = replace(u, password_hash=new_hash,token_version=u.token_version + 1,updated_at=datetime.now(timezone.utc))
+    self._rows[user_id] = updated
+    return updated

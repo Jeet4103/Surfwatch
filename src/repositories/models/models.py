@@ -63,3 +63,12 @@ class AuthRefreshToken:
   expires_at: datetime
   used_at: datetime | None
   revoked_at: datetime | None
+
+@dataclass(frozen=True)
+class AuthPasswordResetToken:
+  id: int
+  user_id: int
+  token_hash: str
+  created_at: datetime
+  expires_at: datetime
+  used_at: datetime | None

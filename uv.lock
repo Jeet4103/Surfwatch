@@ -1052,6 +1052,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyjwt", extra = ["crypto"] },
+    { name = "python-dotenv" },
     { name = "python-json-logger" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -1074,6 +1075,7 @@ requires-dist = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "pyjwt", extras = ["crypto"] },
+    { name = "python-dotenv" },
     { name = "python-json-logger" },
     { name = "uvicorn", extras = ["standard"] },
 ]

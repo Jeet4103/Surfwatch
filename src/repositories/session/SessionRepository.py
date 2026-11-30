@@ -5,7 +5,7 @@ from typing import Any
 import asyncpg
 
 from src.repositories.models.models import map_row, AuthSession
-from src.repositories.session import SessionRepository
+from src.repositories.session.SessionRepositoryBase import SessionRepository
 
 _COLUMNS = (
   "id, user_id, device_name, ip_address, user_agent, created_at, "

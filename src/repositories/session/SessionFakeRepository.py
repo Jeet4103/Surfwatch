@@ -3,8 +3,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from src.repositories.models.models import AuthSession
-from src.repositories.session import SessionRepository
-
+from src.repositories.session.SessionRepositoryBase import SessionRepository
 
 class FakeSessionRepository(SessionRepository):
   def __init__(self) -> None:
