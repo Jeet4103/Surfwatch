@@ -54,3 +54,15 @@ class PostgresUserRepository(UserRepository):
       user_id, expected_hash, new_hash,
     )
     return map_row(AuthUser, row) if row is not None else None
+  
+  async def reset_password(self, *, user_id: int, new_hash: str, conn: Any = None) -> AuthUser | None:
+    row = await self._db(conn).fetchrow(
+      f"""
+      UPDATE users
+      SET password_hash = $2, token_version = token_version + 1, updated_at = now()
+      WHERE id = $1 AND is_active
+      RETURNING {_COLUMNS}
+      """,  # noqa: S608
+      user_id, new_hash,
+    )
+    return map_row(AuthUser, row) if row is not None else None

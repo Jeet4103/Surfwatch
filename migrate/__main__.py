@@ -7,8 +7,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import asyncpg
+from dotenv import load_dotenv
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
+PROJECT_ROOT = MIGRATIONS_DIR.parent
 ADVISORY_LOCK_ID = 727274
 UP_MARKER = "-- migrate:up"
 DOWN_MARKER = "-- migrate:down"
@@ -216,6 +218,9 @@ async def main(argv: list[str]) -> None:
             print(USAGE)
             sys.exit(1)
 
+    # Load the project-level .env file for local commands. Existing process
+    # environment variables take precedence over values in the file.
+    load_dotenv(PROJECT_ROOT / ".env")
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
         fail("DATABASE_URL is not set")

@@ -4,6 +4,7 @@ from typing import Any
 
 from src.repositories.models.models import AuthSession
 
+
 class SessionRepository(ABC):
   @abstractmethod
   async def create(
@@ -17,7 +18,7 @@ class SessionRepository(ABC):
     expires_at: datetime,
     conn: Any = None,
   ) -> AuthSession: ...
-  
+
   @abstractmethod
   async def get_by_id(self, session_id: int, *, conn: Any = None) -> AuthSession | None: ...
 

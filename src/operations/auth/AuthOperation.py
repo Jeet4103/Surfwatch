@@ -86,11 +86,20 @@ class UserOperation:
     except WeakPasswordError as exc:
       raise ValidationFailed(str(exc)) from exc
     
-    updated = await self._repo.update_password(
-      user_id=user_id,
-      password_hash=new_hash,
-      conn=conn,
-    )
+    updated = await self._repo.update_password( user_id=user_id, password_hash=new_hash, conn=conn, )
     if not updated:
       raise RuntimeError("Password was changed concurrently, please try again")
     return _to_output(user)
+
+  async def find_by_email(self, email: str, *, conn: Any = None) -> User | None:
+    user = await self._repo.get_by_email(email=normalize_email(email), conn=conn)
+    return _to_output(user) if user is not None else None
+
+  async def reset_password(self, user_id: int, new_password: str, *, conn: Any = None) -> User | None:
+    """Set a new password without the old one. None if the user is missing or inactive."""
+    try:
+      new_hash = await self._passwords.hash_async(new_password)
+    except WeakPasswordError as exc:
+      raise ValidationFailed(str(exc)) from exc
+    updated = await self._repo.reset_password(user_id=user_id, new_hash=new_hash, conn=conn)
+    return _to_output(updated) if updated is not None else None

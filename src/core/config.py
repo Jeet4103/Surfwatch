@@ -40,6 +40,11 @@ class Settings(BaseSettings):
 
   pagination_default_page_size: int = Field(ge=1)
   pagination_max_page_size: int = Field(ge=1)
+  
+  # Password reset
+  password_reset_ttl_minutes: int = Field(default=10, gt=0)
+  password_reset_url: str = "http://localhost:3000/reset-password"
+  
 
   @model_validator(mode="after")
   def _check_pool_sizes(self) -> "Settings":

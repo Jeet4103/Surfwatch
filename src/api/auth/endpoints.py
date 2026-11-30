@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Request, Response, status
 
 from src.api.auth.schemas import (
                                   RegisterRequest, 
@@ -8,10 +8,13 @@ from src.api.auth.schemas import (
                                   SessionResponse, 
                                   LogoutAllResponse, 
                                   RefreshRequest,
-                                  ChangePasswordRequest
+                                  ChangePasswordRequest,
+                                  ForgotPasswordRequest,
+                                  ResetPasswordRequest,
+                                  MessageResponse,
                                   )
 from src.core.responses import ApiResponse
-from src.dependencies.services import AuthActions
+from src.dependencies.services import AuthActions, PasswordResetActions
 from src.dependencies.auth import CurrentIdentity
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -27,6 +30,7 @@ async def register(
 ) -> ApiResponse[UserResponse]:
   user = await action.register(body.email, body.password)
   return ApiResponse(data=UserResponse.model_validate(user))
+
 
 @router.post("/login", response_model=ApiResponse[TokenResponse])
 async def login(
@@ -66,20 +70,14 @@ async def logout_all(
   action: AuthActions,
   keep_current: bool = False,
 ) -> ApiResponse[LogoutAllResponse]:
-  count = await action.logout_all(
-    user_id=identity.user.id,
-    keep_session_id=identity.session_id if keep_current else None,
-  )
+  count = await action.logout_all( user_id=identity.user.id, keep_session_id=identity.session_id if keep_current else None, )
   return ApiResponse(data=LogoutAllResponse(revoked=count))
 
 
 @router.get("/sessions", response_model=ApiResponse[list[SessionResponse]])
 async def list_sessions(
-  identity: CurrentIdentity, action: AuthActions, response: Response
-) -> ApiResponse[list[SessionResponse]]:
-  sessions = await action.list_sessions(
-    user_id=identity.user.id, current_session_id=identity.session_id
-  )
+  identity: CurrentIdentity, action: AuthActions, response: Response) -> ApiResponse[list[SessionResponse]]:
+  sessions = await action.list_sessions(user_id=identity.user.id, current_session_id=identity.session_id)
   response.headers["Cache-Control"] = "no-store"
   return ApiResponse(data=[SessionResponse.model_validate(s) for s in sessions])
 
@@ -89,9 +87,7 @@ async def revoke_session(session_id: int, identity: CurrentIdentity, action: Aut
   await action.revoke_session(user_id=identity.user.id, session_id=session_id)
   
 @router.post("/refresh", response_model=ApiResponse[TokenResponse])
-async def refresh(
-  body: RefreshRequest, response: Response, action: AuthActions
-) -> ApiResponse[TokenResponse]:
+async def refresh(body: RefreshRequest, response: Response, action: AuthActions) -> ApiResponse[TokenResponse]:
   result = await action.refresh(body.refresh_token)
   response.headers["Cache-Control"] = "no-store"
   return ApiResponse(
@@ -125,3 +121,19 @@ async def change_password(
       user=UserResponse.model_validate(result.user),
     )
   )
+
+@router.post(
+  "/forgot-password",
+  response_model=ApiResponse[MessageResponse],
+  status_code=status.HTTP_202_ACCEPTED,
+)
+async def forgot_password(body: ForgotPasswordRequest, background: BackgroundTasks, action: PasswordResetActions) -> ApiResponse[MessageResponse]:
+  # the work runs after the response is sent, so timing can't reveal whether the email exists
+  background.add_task(action.forgot_password, body.email)
+  return ApiResponse(data=MessageResponse(message="If an account exists for that email, a reset link was sent."))
+
+
+@router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_password(body: ResetPasswordRequest, action: PasswordResetActions) -> None:
+  await action.reset_password(body.token, body.new_password)
+

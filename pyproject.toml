@@ -13,6 +13,7 @@ dependencies = [
     "pyjwt[crypto]",
     "argon2-cffi",
     "python-json-logger",
+    "python-dotenv",
 ]
 
 [dependency-groups]
