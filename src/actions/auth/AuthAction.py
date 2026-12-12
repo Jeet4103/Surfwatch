@@ -133,9 +133,8 @@ class AuthAction:
   async def change_password(self, *, user_id: int, session_id: int, current_password: str, new_password: str) -> LoginResult:
     async with self._transaction() as conn:
       
-      user = await self._users.change_password(
-        user_id, current_password, new_password, conn=conn
-      )
+      user = await self._users.change_password(user_id, current_password, new_password, conn=conn)
+      
       # every other device is logged out
       await self._sessions.revoke_all(
         user_id, RevokeReason.PASSWORD_CHANGED, except_session_id=session_id, conn=conn
@@ -145,8 +144,8 @@ class AuthAction:
       refresh_token = await self._refresh_tokens.issue(session_id=session_id, conn=conn)
       
     access_token = self._jwt.create_access_token(
-      user_id=user_id, session_id=session_id, token_version=user.token_version
-    )
+    user_id=user_id, session_id=session_id, token_version=user.token_version
+     )
     return LoginResult(
       access_token=access_token,
       refresh_token=refresh_token,

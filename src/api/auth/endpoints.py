@@ -29,7 +29,7 @@ async def register(
   body: RegisterRequest, action: AuthActions
 ) -> ApiResponse[UserResponse]:
   user = await action.register(body.email, body.password)
-  return ApiResponse(data=UserResponse.model_validate(user))
+  return ApiResponse(code=status.HTTP_201_CREATED, data=UserResponse.model_validate(user))
 
 
 @router.post("/login", response_model=ApiResponse[TokenResponse])
@@ -59,9 +59,10 @@ async def me(identity: CurrentIdentity, response: Response) -> ApiResponse[UserR
   response.headers["Cache-Control"] = "no-store"
   return ApiResponse(data=UserResponse.model_validate(identity.user))
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(identity: CurrentIdentity, action: AuthActions) -> None:
+@router.post("/logout", response_model=ApiResponse[dict[str, str]])
+async def logout(identity: CurrentIdentity, action: AuthActions) -> ApiResponse[dict[str, str]]:
   await action.logout(user_id=identity.user.id, session_id=identity.session_id)
+  return ApiResponse(message="logout successfully")
 
 
 @router.post("/logout-all", response_model=ApiResponse[LogoutAllResponse])
@@ -82,9 +83,12 @@ async def list_sessions(
   return ApiResponse(data=[SessionResponse.model_validate(s) for s in sessions])
 
 
-@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def revoke_session(session_id: int, identity: CurrentIdentity, action: AuthActions) -> None:
+@router.delete("/sessions/{session_id}", response_model=ApiResponse[dict[str, str]])
+async def revoke_session(
+  session_id: int, identity: CurrentIdentity, action: AuthActions
+) -> ApiResponse[dict[str, str]]:
   await action.revoke_session(user_id=identity.user.id, session_id=session_id)
+  return ApiResponse(message="Session revoked successfully")
   
 @router.post("/refresh", response_model=ApiResponse[TokenResponse])
 async def refresh(body: RefreshRequest, response: Response, action: AuthActions) -> ApiResponse[TokenResponse]:
@@ -130,10 +134,16 @@ async def change_password(
 async def forgot_password(body: ForgotPasswordRequest, background: BackgroundTasks, action: PasswordResetActions) -> ApiResponse[MessageResponse]:
   # the work runs after the response is sent, so timing can't reveal whether the email exists
   background.add_task(action.forgot_password, body.email)
-  return ApiResponse(data=MessageResponse(message="If an account exists for that email, a reset link was sent."))
+  return ApiResponse(
+    code=status.HTTP_202_ACCEPTED,
+    data=MessageResponse(message="If an account exists for that email, a reset link was sent."),
+  )
 
 
-@router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
-async def reset_password(body: ResetPasswordRequest, action: PasswordResetActions) -> None:
+@router.post("/reset-password", response_model=ApiResponse[dict[str, str]])
+async def reset_password(
+  body: ResetPasswordRequest, action: PasswordResetActions
+) -> ApiResponse[dict[str, str]]:
   await action.reset_password(body.token, body.new_password)
+  return ApiResponse(message="Password reset successfully")
 
