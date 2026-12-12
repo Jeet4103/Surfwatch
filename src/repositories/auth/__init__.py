@@ -25,5 +25,9 @@ class UserRepository(ABC):
   """"Set the new hash and bump token_version, only if the stored hash is still
     `expected_hash`. None means the user is gone or the hash changed underneath us."""
     
-  async def reset_password(self, *,user_id: int,new_hash: str, conn: Any = None) -> AuthUser | None:
-    """Set the hash and dump token_version for an active user. None if missing or inactive."""
+  @abstractmethod
+  async def reset_password(
+    self, *, user_id: int, new_hash: str, conn: Any = None
+  ) -> AuthUser | None:
+    """Set the hash and bump token_version for an active user."""
+    ...

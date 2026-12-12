@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 from dataclasses import replace
 
-from src.repositories.refresh_token import RefreshTokenRepository
+from src.repositories.refresh_token.__init__ import RefreshTokenRepository
 from src.repositories.models.models import AuthRefreshToken
 
 class FakeRefreshTokenRepository(RefreshTokenRepository):
