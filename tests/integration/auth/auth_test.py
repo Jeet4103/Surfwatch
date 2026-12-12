@@ -6,13 +6,19 @@ import pytest
 
 from src.core.errors import ValidationFailed
 from src.core.security.password import PasswordService
-from src.operations.auth.AuthOperation import EmailAlreadyRegistered, UserOperation
+from src.operations.auth.AuthOperation import (
+  EmailAlreadyRegistered,
+  InvalidCredentials,
+  InvalidCurrentPassword,
+  UserOperation,
+)
 from src.repositories.auth.AuthRepository import PostgresUserRepository
 from src.repositories.auth.AuthFakeRepository import UserFakeRepository
 from tests.pg import delete_users, open_test_pool
 
 SUFFIX = "@user-integration.test"
 PASSWORD = "correct horse battery"
+NEW = "a brand new password"
 
 # cheap params so tests run fast
 passwords = PasswordService(time_cost=1, memory_cost_kib=8, parallelism=1)
@@ -131,3 +137,36 @@ async def test_deleting_user_cascades_to_sessions(env):
   await env.pool.execute("DELETE FROM users WHERE id = $1", u.id)
   count = await env.pool.fetchval("SELECT COUNT(*) FROM auth_sessions WHERE user_id = $1", u.id)
   assert count == 0
+
+
+async def test_change_password_updates_hash_and_bumps_version(env):
+  u = await env.ops.register(email("chg"), PASSWORD)
+  updated = await env.ops.change_password(u.id, PASSWORD, NEW)
+  assert updated.token_version == u.token_version + 1
+  await env.ops.authenticate(email("chg"), NEW)
+  with pytest.raises(InvalidCredentials):
+    await env.ops.authenticate(email("chg"), PASSWORD)
+
+
+async def test_change_password_wrong_current_changes_nothing(env):
+  u = await env.ops.register(email("wrong"), PASSWORD)
+  with pytest.raises(InvalidCurrentPassword):
+    await env.ops.change_password(u.id, "not the password", NEW)
+  await env.ops.authenticate(email("wrong"), PASSWORD)
+
+
+async def test_update_password_rejects_stale_expected_hash(env):
+  u = await env.ops.register(email("stale"), PASSWORD)
+  repo = env.ops._repo
+  current = await repo.get_by_id(user_id=u.id)
+  new_hash = passwords.hash(NEW)
+
+  assert await repo.update_password(
+    user_id=u.id, expected_hash="$stale", new_hash=new_hash
+  ) is None
+  assert (await repo.get_by_id(user_id=u.id)).password_hash == current.password_hash
+
+  ok = await repo.update_password(
+    user_id=u.id, expected_hash=current.password_hash, new_hash=new_hash
+  )
+  assert ok is not None and ok.token_version == 1

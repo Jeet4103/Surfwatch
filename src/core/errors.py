@@ -7,6 +7,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from src.core.responses import ApiResponse
+
 logger = logging.getLogger(__name__)
 
 
@@ -120,34 +122,20 @@ class InternalError(AppError):
 
 def _error_response(
   status_code: int,
-  code: str,
   message: str,
   *,
-  details: list[dict[str, Any]] | None = None,
+  data: Any = None,
   headers: dict[str, str] | None = None,
 ) -> JSONResponse:
-  error: dict[str, Any] = {
-    "status_code": status_code,
-    "code": str(code),
-    "message": message,
-    "details": details,
-  }
   return JSONResponse(
     status_code=status_code,
-    content={"success": False, "error": error},
+    content=ApiResponse[Any](
+      code=status_code,
+      message=message,
+      data=data,
+    ).model_dump(mode="json"),
     headers=headers,
   )
-
-
-_HTTP_STATUS_CODES: dict[int, ErrorCode] = {
-  400: ErrorCode.BAD_REQUEST,
-  401: ErrorCode.UNAUTHORIZED,
-  403: ErrorCode.INSUFFICIENT_PERMISSIONS,
-  404: ErrorCode.RESOURCE_NOT_FOUND,
-  409: ErrorCode.RESOURCE_STATE_CONFLICT,
-  422: ErrorCode.VALIDATION_ERROR,
-  429: ErrorCode.RATE_LIMIT_EXCEEDED,
-}
 
 
 def register_error_handlers(app: FastAPI) -> None:
@@ -157,11 +145,10 @@ def register_error_handlers(app: FastAPI) -> None:
       logger.error("app error on %s %s: %s", request.method, request.url.path, exc.code)
       return _error_response(
         exc.status_code,
-        ErrorCode.INTERNAL_SERVER_ERROR,
         "Internal server error",
         headers=exc.headers,
       )
-    return _error_response(exc.status_code, exc.code, exc.message, headers=exc.headers)
+    return _error_response(exc.status_code, exc.message, headers=exc.headers)
 
   @app.exception_handler(RequestValidationError)
   async def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -174,24 +161,22 @@ def register_error_handlers(app: FastAPI) -> None:
       for err in exc.errors()
     ]
     return _error_response(
-      422, ErrorCode.VALIDATION_ERROR, "Invalid request", details=details
+      422, "Invalid request", data={"details": details}
     )
 
   @app.exception_handler(StarletteHTTPException)
   async def handle_http_exception(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     if exc.status_code >= 500:
-      code = ErrorCode.INTERNAL_SERVER_ERROR
       message = "Internal server error"
     else:
-      code = _HTTP_STATUS_CODES.get(exc.status_code, ErrorCode.BAD_REQUEST)
       message = str(exc.detail)
     return _error_response(
-      exc.status_code, code, message, headers=getattr(exc, "headers", None)
+      exc.status_code, message, headers=getattr(exc, "headers", None)
     )
 
   @app.exception_handler(Exception)
   async def handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
     logger.exception("unhandled error on %s %s", request.method, request.url.path)
     return _error_response(
-      500, ErrorCode.INTERNAL_SERVER_ERROR, "Internal server error"
+      500, "Internal server error"
     )

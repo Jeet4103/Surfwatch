@@ -19,6 +19,10 @@ class InvalidCurrentPassword(BadRequest):
   code = "INVALID_CURRENT_PASSWORD"
   message = "Current password is incorrect"
 
+class PasswordChangedConcurrently(Conflict):
+  code = "PASSWORD_CHANGED_CONCURRENTLY"
+  message = "Password was changed by another request, please try again"
+
 # Backwards-compatible name used by the integration tests and older callers.
 EmailAlreadyRegistered = EmailAlreadyExistsError
 
@@ -82,18 +86,19 @@ class UserOperation:
     if new_password == current_password:
       raise ValidationFailed("New password must be different from the current one")
     try:
-      new_hash = await self._passwords.hash_async(new_password)
+       new_hash = await self._passwords.hash_async(new_password)
     except WeakPasswordError as exc:
-      raise ValidationFailed(str(exc)) from exc
-    
+       raise ValidationFailed(str(exc)) from exc
+ 
+     # compare-and-swap: only succeeds if the hash we verified is still the stored one
     updated = await self._repo.update_password(
       user_id=user_id,
       expected_hash=user.password_hash,
       new_hash=new_hash,
       conn=conn,
     )
-    if not updated:
-      raise RuntimeError("Password was changed concurrently, please try again")
+    if updated is None:
+      raise PasswordChangedConcurrently()
     return _to_output(updated)
 
   async def find_by_email(self, email: str, *, conn: Any = None) -> User | None:
