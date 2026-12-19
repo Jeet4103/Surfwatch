@@ -30,6 +30,9 @@ from src.repositories.refresh_token.RefreshTokenFakeRepository import FakeRefres
 from src.repositories.session.SessionFakeRepository import FakeSessionRepository
 from src.repositories.transaction import NoTransaction
 
+from src.core.auth_limits import FORGOT_EMAIL
+from src.core.rate_limit import InMemoryRateLimitStore, RateLimiter
+
 PASSWORD = "correct horse battery"
 NEW = "a brand new password"
 EMAIL = "me@example.com"
@@ -240,3 +243,15 @@ async def test_other_users_untouched(env):
   token = await _request_token(env)
   await env.reset.reset_password(token, NEW)
   assert await env.sessions.get_active(their_session) is not None
+
+
+async def test_forgot_is_throttled_per_email_and_never_raises(env):
+  await _registered(env)
+  env.reset._limiter = RateLimiter(InMemoryRateLimitStore(env.clock), purge_probability=0)
+  for variant in [EMAIL, "ME@example.com", " me@Example.COM "] * 3:
+    await env.reset.forgot_password(variant)
+  assert len(env.mailer.sent) == FORGOT_EMAIL.limit  # case variants share one bucket
+
+  env.clock.advance(seconds=FORGOT_EMAIL.window_seconds)
+  await env.reset.forgot_password(EMAIL)
+  assert len(env.mailer.sent) == FORGOT_EMAIL.limit + 1
