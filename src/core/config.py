@@ -1,6 +1,7 @@
 ﻿from functools import lru_cache
+import ipaddress
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -45,6 +46,16 @@ class Settings(BaseSettings):
   password_reset_ttl_minutes: int = Field(default=10, gt=0)
   password_reset_url: str = "http://localhost:3000/reset-password"
   
+  #Rate limiting
+  rate_limit_enabled: bool = True
+  trusted_proxies: list[str] = []  # CIDRs of your load balancers; empty = ignore X-Forwarded-For
+  
+  @field_validator("trusted_proxies")
+  @classmethod
+  def _check_trustes_proxies(cls,value: list[str]) -> list[str]:
+    for item in value:
+      ipaddress.ip_network(item, strict=False)
+    return value
 
   @model_validator(mode="after")
   def _check_pool_sizes(self) -> "Settings":

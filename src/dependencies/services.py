@@ -9,7 +9,11 @@ from src.actions.auth.AuthAction import AuthAction
 from src.core.config import get_settings
 from src.core.security.jwt import JWTService
 from src.core.security.password import PasswordPolicy, PasswordService
+from src.core.rate_limit import RateLimiter
+from src.core.email import EmailSender, LoggingEmailSender
+
 from src.dependencies.database import get_pool
+from src.dependencies.rate_limit import RateLimiters
 from src.operations.auth.AuthOperation import UserOperation
 from src.operations.refresh_token.RefreshTokenOperation import RefreshTokenOperation
 from src.operations.session.SessionOperation import SessionOperation
@@ -18,7 +22,6 @@ from src.repositories.refresh_token.RefreshTokenRepository import RefreshTokenRe
 from src.repositories.session.SessionRepository import PostgresSessionRepository
 from src.repositories.transaction import PostgresTransaction
 from src.actions.auth.PasswordResetAction import PasswordResetAction
-from src.core.email import EmailSender, LoggingEmailSender
 from src.operations.password_reset.PasswordResetOperation import PasswordResetOperation
 from src.repositories.password_reset.PasswordResetRepository import PostgresPasswordResetRepository
 
@@ -98,8 +101,9 @@ def get_password_reset_action(
   sessions: Annotated[SessionOperation, Depends(get_session_operation)],
   resets: Annotated[PasswordResetOperation, Depends(get_password_reset_operation)],
   email: Annotated[EmailSender, Depends(get_email_sender)],
+  limiter: RateLimiters,
 ) -> PasswordResetAction:
-  return PasswordResetAction(users, sessions, resets, email, PostgresTransaction(pool))
+  return PasswordResetAction(users, sessions, resets, email, PostgresTransaction(pool), limiter)
 
 
 PasswordResetActions = Annotated[PasswordResetAction, Depends(get_password_reset_action)]
